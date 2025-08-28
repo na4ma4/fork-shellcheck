@@ -63,6 +63,13 @@ linefeed = do
     c <- char '\n'
     readPendingHereDocs
     return c
+weirdDash :: Monad m => SCParser m Char
+weirdDash = do
+    pos <- getPosition
+    oneOf "\x058A\x05BE\x2010\x2011\x2012\x2013\x2014\x2015\xFE63\xFF0D"
+    parseProblemAt pos ErrorC 1100
+        "This is a unicode dash. Delete and retype as ASCII minus."
+    return '-'
 singleQuote = char '\''
 doubleQuote = char '"'
 variableStart = upper <|> lower <|> oneOf "_"
@@ -545,13 +552,6 @@ readConditionContents single =
         s <- many1 letter <|> fail "Expected a test operator"
         return ('-':s)
 
-    weirdDash = do
-        pos <- getPosition
-        oneOf "\x058A\x05BE\x2010\x2011\x2012\x2013\x2014\x2015\xFE63\xFF0D"
-        parseProblemAt pos ErrorC 1100
-            "This is a unicode dash. Delete and retype as ASCII minus."
-        return '-'
-
     readCondWord = do
         notFollowedBy2 (try (spacing >> string "]"))
         x <- readNormalWord
@@ -760,7 +760,7 @@ readArithmeticContents =
         start <- startSpan
         pos <- getPosition
         try $ do
-            char '-'
+            char '-' <|> weirdDash
             failIfIncompleteOp
         optional $ do
             (str, alt) <- lookAhead . choice $ map tryOp [
@@ -1455,7 +1455,11 @@ readGlob = readExtglob <|> readSimple <|> readClass <|> readGlobbyLiteral
 
 readNormalLiteralPart customEnd =
     readNormalEscaped <|>
-        many1 (noneOf (customEnd ++ standardEnd))
+    (do
+        c <- char '-' <|> weirdDash
+        return [c]
+    ) <|>
+    many1 (noneOf (customEnd ++ standardEnd))
   where
     standardEnd = "[{}"
         ++ quotableChars
